@@ -1,0 +1,20 @@
+# What the agents are allowed to see and do.
+# The guard layer (step 3) refuses any address whose domain is not listed here.
+# Known bugs do NOT go here: they go in truth/<site name>.yaml, which only the eval script reads.
+
+limits:
+  max_steps: 30        # browser actions per mission before the run is stopped
+  pause_seconds: 1     # wait between actions, so we never hammer a site
+
+sites: []              # filled in at step 1
+
+# Shape of one site (example only):
+# sites:
+#   - name: demo-shop
+#     url: https://example.com
+#     allowed_domains: [example.com]
+#     spec:            # ~5 lines: how the site SHOULD behave
+#       - Adding an item increases the cart badge by 1.
+#       - The checkout total equals the sum of item prices plus tax.
+#     missions:
+#       - Add two items to the cart and complete checkout.
