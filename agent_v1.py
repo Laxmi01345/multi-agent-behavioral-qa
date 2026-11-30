@@ -1,14 +1,17 @@
 """Agent v1: one QA agent as a plain Python loop (observe -> decide -> act).
 
 Run the shop first (uvicorn target_app:app --port 8000), then:  python agent_v1.py
-Needs the GROQ_API_KEY environment variable.
+Needs GROQ_API_KEY in .env (or set as an environment variable).
 """
 
 import json
 import os
 
+from dotenv import load_dotenv
 from openai import OpenAI
 from playwright.sync_api import sync_playwright
+
+load_dotenv()   # copies the values in .env into environment variables
 
 BASE_URL = "http://localhost:8000"
 MAX_STEPS = 20

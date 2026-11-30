@@ -8,3 +8,4 @@ openai
 fastapi
 uvicorn
 python-multipart    # lets FastAPI read HTML form data
+python-dotenv       # reads secrets from .env
