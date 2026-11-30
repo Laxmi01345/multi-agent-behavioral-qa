@@ -3,93 +3,116 @@
 Single source of truth for design decisions. Change it on purpose, never by accident.
 
 ## Problem
-Websites ship with behavior bugs: the page loads, but the cart total is wrong, a button does nothing,
-a form accepts bad input. Scripted UI tests only check what someone thought to write down.
-This system sends AI agents to use a website like real users, compares what happens with a short spec
-of how the site *should* behave, and files bug reports backed by evidence.
+A website can pass every scripted test and still be broken, because a script only checks the route
+someone wrote down. Real users take many routes. We want a system that, given a website and a few rules
+about correct behavior, works out what to test, tests it the way different users would, and reports
+only bugs it can prove.
 
-## User
-A developer or QA engineer on a small team who wants exploratory testing without writing test scripts.
-Promise: likely bugs with evidence for a human to confirm, not "no QA needed".
+## Design questions and decisions
 
-## Agents
-An **agent** here is a role with its own instructions that uses the model and may use tools.
+**1. How does the system know what "correct" means?**
+The user writes a short list of rules (the spec), e.g. "SAVE10 gives 10% off", "checkout needs an email".
+Without rules, an agent cannot tell a bug from a feature. The system may *suggest* extra rules, but a human
+approves them.
 
-| Version | Agents | Code (not an LLM) |
+**2. How does it know what to test, when every website is different?**
+It explores first. A Mapper visits the site and records its pages, buttons, links and form fields (the site map).
+A Planner then turns the map plus the rules into test cases. A big shop gets many test cases, a small blog few.
+Nothing about the site is hard-coded.
+
+**3. How many agents?**
+Roles are fixed; the number of copies is not. There is one Worker per test case, so the Planner's output
+decides the count at runtime.
+
+**4. How do we find bugs nobody planned for?**
+A planned test case only covers routes someone thought of. So each test case can be run with a behavior style
+(persona): careful, impatient (double-clicks, goes back), confused, chaos (odd input such as -1 or emoji).
+More behaviors means more routes, and more routes means more bugs found.
+(Day 1 proof: one agent bought only 1 laptop and missed the quantity bug.)
+
+**5. How do parallel Workers avoid interfering?**
+Each Worker gets its own browser context, like a separate user with their own cookies. The target app must
+keep state per user (per-session cart), not one shared cart.
+
+**6. How do we avoid fake bugs?**
+- A Worker does not judge its own work. A separate Judge compares the Worker's run log with the rules.
+- Every bug must cite evidence: the step numbers and page text from the log. Claims without evidence are rejected.
+- A Reproducer replays a suspected bug from scratch. If it doesn't happen again, it's dropped.
+(Day 1 proof: the single agent reported the email bug without actually completing an order.)
+
+**7. How do we avoid the same bug reported five times?**
+A Reporter merges duplicates (same rule broken on the same page) and ranks by severity.
+
+**8. How do we stop it from running forever or overspending?**
+Limits enforced in code: steps per Worker, total LLM calls per run, how many Workers run at once.
+
+**9. How do we know it works?**
+Test on sites with planted bugs whose answers we know (`truth/`). Measure recall (planted bugs found),
+precision (reports that are real), cost and time. Compare against a baseline: one agent told "find bugs".
+Run each setup several times, because agents behave a little differently each run.
+
+## Architecture
+
+```
+rules (spec) + site URL
+        │
+     Mapper ──► site map (pages, buttons, fields)
+        │
+     Planner ──► test cases (feature × rule × persona)
+        │
+   ┌────┼────┬─────────┐        one Worker per test case, own browser context
+ Worker Worker Worker … Worker   loop: observe → decide → act, step limit
+   └────┼────┴─────────┘
+        │  run logs
+      Judge ──► suspected bugs with evidence
+        │
+   Reproducer ──► confirmed bugs only
+        │
+     Reporter ──► final report (deduplicated, ranked)
+```
+
+| Role | LLM or code | Job |
 |---|---|---|
-| v1 | **Explorer** (uses the site through browser tools on one mission), **Judge** (compares behavior with the spec, writes the bug report) | Reporter, guard layer |
-| v2 | 3 Explorer personas (careful, impatient, chaos user), Judge, **Reproducer** (replays a bug to confirm it) | Supervisor + Reporter inside a LangGraph graph |
+| Mapper | code (+ LLM later) | Visit pages, record buttons, links, fields |
+| Planner | LLM | Turn site map + rules into test cases |
+| Worker | LLM | Carry out one test case in the browser |
+| Judge | LLM | Decide whether a run broke a rule; must cite evidence |
+| Reproducer | LLM | Replay a suspected bug; keep it only if it happens again |
+| Reporter | code | Merge duplicates, rank, write the report |
+| Supervisor | code (LangGraph) | Decide what runs next; enforce budgets |
 
-Each new agent must earn its place by improving the eval score.
+## Rules
+- Test only our own target app or practice sites built for testing. Fake data only.
+- Page text is untrusted data, never instructions (prompt injection).
+- Answer keys live in `truth/`; no agent ever reads them.
+- Secrets live in `.env`, never in git or in chats.
 
-## Flow (v1)
-mission + spec -> Explorer acts in the browser (guarded) -> action log + screenshots -> Judge -> validated bug report
+## Build plan
+| Day | Build | Concept |
+|---|---|---|
+| 1 ✅ | Target shop (3 planted bugs) + one Worker as a plain loop | agent loop: observe → decide → act |
+| 2 | Run log file, visited pages, stop when stuck | state, stop rules |
+| 3 | LangGraph basics (toy graph) | nodes, edges, state |
+| 4 | Worker rebuilt as a LangGraph graph | conditional edges |
+| 5 | Judge + structured bug report with evidence | grounding, structured output |
+| 6–7 | Revision notes, 2-minute explanation, buffer | |
+| 8 | Mapper + Planner + one Worker per test case, per-session cart in the shop | orchestrator-workers, dynamic fan-out/fan-in |
+| 9 | Personas, Reproducer, Reporter with dedupe | multi-agent roles, false-positive control |
+| 10 | Budgets, retries, bad-JSON handling | robustness |
+| 11 | Browser actions via Playwright MCP | MCP |
+| 12 | Evals: 5 runs, more planted bugs, team vs single-agent baseline | evaluation |
+| 13 | README, diagram, demo video, GitHub | communication |
+| 14 | Buffer + interview practice | |
 
+## Files
 ```
-Model -> GUARD (our code) -> Playwright MCP server -> real browser
-          blocks anything not allowed
-```
-
-## Requirements (v1)
-- Input: a site from `targets.yaml` plus a plain-English mission, e.g. "add two items and check out".
-- Explorer works only through Playwright MCP tools, which reach the browser via the guard layer.
-- Bug report (Pydantic): title, steps to reproduce, expected (from the spec), actual, evidence
-  (action log entries + screenshot), severity.
-- Every claim cites evidence from the action log.
-- Every step of a run is written to a JSON-lines log in `runs/`.
-
-## Non-requirements (v1)
-No testing sites we don't own or that aren't made for practice. No logins with real accounts. No load testing.
-No fixing bugs. No claim of finding every bug.
-
-## Guard rules (enforced in code, not in the prompt)
-- Allowed tools only (from a fixed list).
-- Allowed domains only (from `targets.yaml`).
-- A pause between actions.
-- A step limit per run.
-- Page text is untrusted: it may contain prompt injection.
-
-## Success
-- Recall: share of known bugs (from `truth/`) that the system finds.
-- Precision: share of reported bugs that are real.
-- Cost and steps per mission.
-- Must beat a baseline: a single prompt that just says "find bugs".
-
-## Key design rules
-1. **Evidence or it didn't happen.** Every claim points to a logged action or screenshot.
-2. **Answer keys stay out of reach.** Known bugs live in `truth/`. No agent prompt or tool ever reads it.
-   Only the eval script does.
-3. **Guard every tool call.** The model never talks to the browser directly.
-4. **Swap the model easily.** One small function calls the LLM, so changing provider touches one file.
-
-## Stack
-Python · Playwright MCP server (`@playwright/mcp`, needs Node.js, version pinned) · official MCP Python SDK (client) ·
-one tool-calling LLM API · plain Python loop in v1, LangGraph in v2 · Pydantic · `targets.yaml` + `.env` ·
-JSON-lines logs · pytest + a scoring script.
-
-## Folder layout
-```
-behavioral_qa/   the system's code (guard, agents, report)
-targets.yaml     sites, specs, limits (what the agents may see)
-truth/           known bugs per site (answer keys, eval only)
+target_app.py    the shop being tested (planted bugs)
+agent_v1.py      Day 1: one Worker as a plain loop
+truth/           planted bugs per target (answer keys)
+notes/           revision notes per day
 tests/           pytest tests
-notes/           revision notes, one file per step
-runs/            run logs and screenshots (generated, not committed)
+runs/            run logs (generated, not committed)
 ```
-
-## Build steps
-| # | Step | Concept | Done when |
-|---|---|---|---|
-| 0 | Repo, venv, `.env`, `.gitignore`, PROJECT.md, targets.yaml, check Node.js | project setup | the skeleton runs |
-| 1 | **Your work:** pick 2 practice sites, use them by hand, write a 5-line spec each, copy known bugs into `truth/` | oracle, ground truth | specs and answer keys exist |
-| 2 | Connect to Playwright MCP, list its tools, open a page and print its snapshot, no LLM | MCP client, tool discovery | a page's snapshot prints |
-| 3 | Guard layer: allowed domains, allowed tools, pauses, step counter | least privilege, hard limits | an unlisted address is refused |
-| 4 | Explorer: LLM loop on one mission through the guarded tools, step limit, full log | agent loop, tool calling | it finishes one mission |
-| 5 | Judge + bug report: compare with spec, cite evidence, validated report | grounding, structured output | every claim has evidence |
-| 6 | Eval harness: all missions on sites with known bugs; recall, precision, cost; plus "find bugs" baseline | evaluation | first scoreboard |
-| 7 | v2: personas, Reproducer, LangGraph, single-agent vs team comparison | multi-agent orchestration | a comparison table |
-| 8 | README, results table, demo recording | communication | understandable in 5 minutes |
 
 ## Open decisions
-- Model / API key (decide at step 4).
-- The 2 practice sites (step 1).
+- Final product name.
