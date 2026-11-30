@@ -42,6 +42,8 @@ def check_test_cases(raw: list, site_map: list[dict], max_cases: int) -> list[di
         tc = dict(tc)                                   # a copy: never edit the LLM's reply in place
         if tc.get("start_url") not in known_urls:      # unknown page -> start from the home page
             tc["start_url"] = known_urls[0]
+        page = site_map[known_urls.index(tc["start_url"])]
+        tc["route"] = page.get("route", [tc["start_url"]])   # how a user reaches the start page
         tc["id"] = f"TC{len(good) + 1}"                 # clean, unique ids
         good.append(tc)
         if len(good) == max_cases:                      # enforce the limit in code, even if the LLM ignores it

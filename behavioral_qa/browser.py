@@ -1,5 +1,6 @@
 """The agents' eyes (observe) and hands (act), plus the domain guard."""
 
+import json
 from urllib.parse import urlparse
 
 MAX_PAGE_TEXT = 3000   # characters of page text sent to the LLM, to keep each call small
@@ -48,6 +49,28 @@ def observe(page) -> str:
     )
 
 
+def settle(page, seconds: float = 5) -> None:
+    """Wait for the page to finish loading. Some sites never go fully quiet (a slow backend,
+    live updates), so wait at most a few seconds and then carry on with what is on screen."""
+    try:
+        page.wait_for_load_state("networkidle", timeout=seconds * 1000)
+    except Exception:
+        pass
+
+
+def open_page(page, url: str) -> None:
+    page.goto(url, wait_until="load", timeout=30000)
+    settle(page)
+
+
+def follow_route(page, route: list[str]) -> None:
+    """Open route[0], then click the links route[1:] one by one, like a user would."""
+    open_page(page, route[0])
+    for href in route[1:]:
+        page.locator(f"a[href={json.dumps(href)}]").first.click(timeout=5000)
+        settle(page)
+
+
 def act(page, action: dict) -> str:
     """Do a click or fill in the browser. Returns a short note on what happened."""
     target = action.get("target", "")
@@ -59,7 +82,7 @@ def act(page, action: dict) -> str:
         ):
             if element.count():
                 element.first.click(timeout=5000)
-                page.wait_for_load_state("networkidle", timeout=10000)
+                settle(page)
                 return f"clicked '{target}'"
         return f"no button or link called '{target}'"
     if action["action"] == "fill":

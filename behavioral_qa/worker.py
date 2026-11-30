@@ -4,7 +4,7 @@ import time
 
 from playwright.sync_api import sync_playwright
 
-from behavioral_qa.browser import act, is_allowed, observe
+from behavioral_qa.browser import act, follow_route, is_allowed, observe
 from behavioral_qa.llm import ask_json
 
 SYSTEM = """You are a QA tester carrying out ONE test case in a real browser, like a real user.
@@ -32,8 +32,11 @@ def run_worker(test_case: dict, rules: list[str], allowed_domains: list[str],
         # A separate browser = a separate user, with its own cookies and its own cart.
         browser = p.chromium.launch(headless=headless)
         page = browser.new_page()
-        page.goto(test_case["start_url"], wait_until="networkidle")
-        note = "Opened the start page."
+        try:
+            follow_route(page, test_case.get("route", [test_case["start_url"]]))   # click there like a user
+            note = "Opened the start page."
+        except Exception as e:
+            note = f"Could not reach the start page ({str(e)[:80]}). You are on: {page.url}"
 
         for step in range(1, max_steps + 1):
             result["steps"] = step

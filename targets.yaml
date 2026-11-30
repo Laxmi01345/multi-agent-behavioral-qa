@@ -18,3 +18,12 @@ sites:
       - Coupon SAVE10 gives 10% off the total.
       - Checkout must not accept an order without a valid email address.
       - Checkout must not accept an order without a card number.
+
+  - name: cosmetics
+    url: https://makeupcosmetics.netlify.app/
+    allowed_domains: [makeupcosmetics.netlify.app]
+    rules:
+      - The Categories page shows products a user can add to the cart.
+      - The cart total equals the sum of price x quantity, and the cart counter equals the number of items.
+      - An order cannot be placed when the cart is empty.
+      - Checkout must not accept an order without an email, full name, address and card number.
