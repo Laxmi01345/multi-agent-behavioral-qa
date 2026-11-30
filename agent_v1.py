@@ -15,7 +15,7 @@ load_dotenv()   # copies the values in .env into environment variables
 
 BASE_URL = "http://localhost:8000"
 MAX_STEPS = 20
-MODEL = os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile")
+MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
 
 # Groq speaks the same API as OpenAI, so the openai package works with a different address.
 client = OpenAI(api_key=os.environ["GROQ_API_KEY"], base_url="https://api.groq.com/openai/v1")
