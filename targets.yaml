@@ -1,20 +1,20 @@
 # What the agents are allowed to see and do.
-# The guard layer (step 3) refuses any address whose domain is not listed here.
-# Known bugs do NOT go here: they go in truth/<site name>.yaml, which only the eval script reads.
+# Workers are refused any page whose domain is not in allowed_domains.
+# Known bugs do NOT go here: they go in truth/<site name>.yaml, which no agent reads.
 
 limits:
-  max_steps: 30        # browser actions per mission before the run is stopped
+  max_pages: 10        # pages the Mapper visits
+  max_test_cases: 5    # test cases the Planner may write (= number of Workers)
+  max_workers: 3       # Workers running at the same time
+  max_steps: 15        # browser actions per Worker before it is stopped
   pause_seconds: 1     # wait between actions, so we never hammer a site
 
-sites: []              # filled in at step 1
-
-# Shape of one site (example only):
-# sites:
-#   - name: demo-shop
-#     url: https://example.com
-#     allowed_domains: [example.com]
-#     spec:            # ~5 lines: how the site SHOULD behave
-#       - Adding an item increases the cart badge by 1.
-#       - The checkout total equals the sum of item prices plus tax.
-#     missions:
-#       - Add two items to the cart and complete checkout.
+sites:
+  - name: local-shop
+    url: http://localhost:8000
+    allowed_domains: [localhost]
+    rules:             # how the site SHOULD behave (the spec)
+      - The cart total equals the sum of price x quantity for every item.
+      - Coupon SAVE10 gives 10% off the total.
+      - Checkout must not accept an order without a valid email address.
+      - Checkout must not accept an order without a card number.
