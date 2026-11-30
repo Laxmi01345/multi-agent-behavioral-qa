@@ -3,6 +3,7 @@
 from urllib.parse import urlparse
 
 MAX_PAGE_TEXT = 3000   # characters of page text sent to the LLM, to keep each call small
+MAP_PAGE_TEXT = 800    # shorter text per page in the site map, so many pages fit in one Planner call
 
 
 def is_allowed(url: str, allowed_domains: list[str]) -> bool:
@@ -30,6 +31,7 @@ def describe(page) -> dict:
         "buttons": [b for b in (_label(e) for e in page.query_selector_all("button")) if b],
         "links": [a for a in (_label(e) for e in page.query_selector_all("a")) if a],
         "fields": fields,
+        "text": " ".join(page.inner_text("body").split())[:MAP_PAGE_TEXT],   # what the page says (prices etc.)
     }
 
 

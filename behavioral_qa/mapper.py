@@ -31,6 +31,9 @@ def map_site(start_url: str, allowed_domains: list[str], max_pages: int = 10) ->
                 continue
             if not is_allowed(page.url, allowed_domains):     # a redirect took us off the site
                 continue
+            if page.url != url and page.url in seen:          # same page under another address (e.g. "/" added)
+                continue
+            seen.add(page.url)
 
             site_map.append(describe(page))
             print(f"  [mapper] {page.url}")

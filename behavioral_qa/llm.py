@@ -18,12 +18,13 @@ _client = OpenAI(
 )
 
 
-def ask_json(system: str, user: str) -> dict:
-    """Send instructions + one message, get back a JSON object."""
+def ask_json(system: str, user: str, temperature: float = 0.3) -> dict:
+    """Send instructions + one message, get back a JSON object.
+    temperature: 0 = always the same answer (steady), higher = more varied ideas."""
     reply = _client.chat.completions.create(
         model=MODEL,
         messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
         response_format={"type": "json_object"},
-        temperature=0.3,
+        temperature=temperature,
     )
     return json.loads(reply.choices[0].message.content)

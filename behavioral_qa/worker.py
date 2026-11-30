@@ -46,7 +46,7 @@ def run_worker(test_case: dict, rules: list[str], allowed_domains: list[str],
                 f"CURRENT PAGE:\n{observe(page)}"
             )
             try:
-                action = ask_json(SYSTEM, user)
+                action = ask_json(SYSTEM, user, temperature=0)   # steady, repeatable actions
             except Exception as e:
                 note = f"Your last reply could not be used ({str(e)[:80]}). Reply with one JSON action."
                 continue

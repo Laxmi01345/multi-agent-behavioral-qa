@@ -3,6 +3,7 @@
 Usage:  python run_team.py              (first site in targets.yaml)
         python run_team.py my-site      (site by name)
         python run_team.py my-site --show   (open visible browser windows)
+        python run_team.py my-site --plan-only   (stop after the Planner: see the test cases, no Workers)
 """
 
 import json
@@ -19,6 +20,7 @@ from behavioral_qa.worker import run_worker
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # Windows terminals choke on some LLM characters
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     headless = "--show" not in sys.argv
     targets = load_targets()
@@ -33,6 +35,10 @@ def main():
     test_cases = plan(site_map, site["rules"], limits["max_test_cases"])
     for tc in test_cases:
         print(f"  {tc['id']}: {tc['title']}")
+        print(f"       start: {tc['start_url']}")
+        print(f"       goal:  {tc['goal']}")
+    if "--plan-only" in sys.argv:
+        return
 
     print(f"\n=== 3. WORKERS: {len(test_cases)} test cases, {limits['max_workers']} at a time ===")
     # The count of Workers is decided at runtime by the Planner (dynamic fan-out).
