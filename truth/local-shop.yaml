@@ -1,0 +1,23 @@
+# ANSWER KEY for the local shop (target_app.py). Only evaluate.py reads this file. Never an agent.
+# Each bug has a kind (from the WebTestBench study):
+#   functionality = a core flow gives a wrong result
+#   constraint    = something that should be blocked is allowed (or the other way round)
+#   interaction   = wrong feedback or state change after an action
+#   content       = wrong or misleading text or media
+
+site: local-shop
+bugs:
+  - id: B1
+    kind: functionality
+    title: Cart total ignores quantity
+    details: With 2 of the same item, the total counts the item only once (2 x Laptop shows $1000, not $2000).
+
+  - id: B2
+    kind: functionality
+    title: Coupon SAVE10 charges 10% instead of taking 10% off
+    details: A $1000 cart with SAVE10 shows $100 instead of $900.
+
+  - id: B3
+    kind: constraint
+    title: Checkout accepts an order without an email address
+    details: Pay with a card number and an empty email field, and the order is placed.

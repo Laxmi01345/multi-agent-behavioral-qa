@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 from behavioral_qa.config import load_targets
+from behavioral_qa.llm import usage_summary
 from behavioral_qa.mapper import map_site
 from behavioral_qa.planner import plan
 from behavioral_qa.worker import run_worker
@@ -59,11 +60,15 @@ def main():
             print(f"   BUG: {b['bug']}")
             print(f"        evidence: {b['evidence']}")
     total_bugs = sum(len(r["bugs"]) for r in results)
-    print(f"\n{total_bugs} bug report(s) from {len(results)} workers in {time.time() - started:.0f}s")
+    seconds = round(time.time() - started)
+    usage = usage_summary()
+    print(f"\n{total_bugs} bug report(s) from {len(results)} workers in {seconds}s, "
+          f"{usage['llm_calls']} LLM calls, {usage['input_tokens'] + usage['output_tokens']} tokens")
 
     out = Path("runs") / f"{datetime.now():%Y%m%d-%H%M%S}-{site['name']}.json"
     out.parent.mkdir(exist_ok=True)
-    out.write_text(json.dumps({"site": site["name"], "site_map": site_map,
+    out.write_text(json.dumps({"site": site["name"], "rules": site["rules"], "seconds": seconds,
+                               "usage": usage, "site_map": site_map,
                                "test_cases": test_cases, "results": results}, indent=2))
     print(f"Full run saved to {out}")
 

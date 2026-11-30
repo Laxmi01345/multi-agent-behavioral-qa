@@ -2,6 +2,7 @@
 
 import json
 import os
+import time
 
 from dotenv import load_dotenv
 from openai import OpenAI
@@ -18,13 +19,31 @@ _client = OpenAI(
 )
 
 
+# One entry per LLM call: {"seconds", "input_tokens", "output_tokens"}. run_team.py saves it with the run,
+# and evaluate.py turns it into cost and time numbers.
+usage_log = []
+
+
+def usage_summary() -> dict:
+    return {
+        "llm_calls": len(usage_log),
+        "input_tokens": sum(u["input_tokens"] for u in usage_log),
+        "output_tokens": sum(u["output_tokens"] for u in usage_log),
+        "llm_seconds": round(sum(u["seconds"] for u in usage_log), 1),
+    }
+
+
 def ask_json(system: str, user: str, temperature: float = 0.3) -> dict:
     """Send instructions + one message, get back a JSON object.
     temperature: 0 = always the same answer (steady), higher = more varied ideas."""
+    started = time.time()
     reply = _client.chat.completions.create(
         model=MODEL,
         messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
         response_format={"type": "json_object"},
         temperature=temperature,
     )
+    usage_log.append({"seconds": time.time() - started,
+                      "input_tokens": reply.usage.prompt_tokens if reply.usage else 0,
+                      "output_tokens": reply.usage.completion_tokens if reply.usage else 0})
     return json.loads(reply.choices[0].message.content)
