@@ -1,12 +1,14 @@
 """The whole QA team as a LangGraph graph.
 
-    START -> mapper -> planner --(one Send per test case)--> tester x N --> supervisor --> report -> END
-                          ^                                                    |
-                          +------------- re-plan once if most testers got stuck +
+    START -> mapper -> planner --(one Send per test case)--> tester x N --> supervisor --> reporter
+                          ^                                                    |              |
+                          +------------- re-plan once if most testers got stuck +         reproducer -> report -> END
 
-- tester = one Worker (browser) + its Judge, for ONE test case. LangGraph runs the testers in parallel
-  (max_concurrency = max_workers) and waits for all of them before the supervisor runs (fan-out / fan-in).
-- supervisor = plain code that looks at the round's results and decides: report, or re-plan once.
+- tester = one Worker (browser, with a persona) + its Judge, for ONE test case. LangGraph runs the testers in
+  parallel (max_concurrency = max_workers) and waits for all of them before the supervisor runs (fan-out / fan-in).
+- supervisor = plain code that looks at the round's results and decides: go on, or re-plan once.
+- reporter = merges duplicate bug reports into issues and ranks them.
+- reproducer = replays every issue in a fresh browser; issues that don't happen again are dropped as flukes.
 
 Used by run_team.py (terminal), server.py (web UI) and mcp_server.py (AI assistants). Progress is reported as
 small events (plain dicts) through `emit`, so each of them can show it in its own way.
@@ -15,6 +17,7 @@ small events (plain dicts) through `emit`, so each of them can show it in its ow
 import json
 import operator
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import Annotated, Callable, TypedDict
 
@@ -26,6 +29,8 @@ from behavioral_qa.judge import judge
 from behavioral_qa.llm import reset_usage, usage_summary
 from behavioral_qa.mapper import map_site
 from behavioral_qa.planner import plan
+from behavioral_qa.reporter import build_issues
+from behavioral_qa.reproducer import reproduce
 from behavioral_qa.worker import run_worker
 
 Emit = Callable[[dict], None]
@@ -42,7 +47,13 @@ class TeamState(TypedDict, total=False):
     feedback: str        # the supervisor's note to the Planner when it re-plans
     results: Annotated[list, operator.add]   # every tester appends its result; LangGraph merges the lists
     replan: bool
+    issues: list         # merged, ranked bugs (Reporter), each marked reproduced or not (Reproducer)
     run: dict
+
+
+def public_issue(issue: dict) -> dict:
+    """An issue without the internal 'source' report, for events, the saved run and the MCP reply."""
+    return {k: v for k, v in issue.items() if k != "source"}
 
 
 def needs_replan(results: list[dict], round_: int) -> str:
@@ -70,7 +81,8 @@ def build_graph(emit: Emit, headless: bool = True):
         test_cases = plan(state["site_map"], site["rules"], state["limits"]["max_test_cases"],
                           feedback=state.get("feedback", ""))
         emit({"type": "plan", "round": round_,
-              "test_cases": [{k: tc[k] for k in ("id", "title", "rule", "start_url", "goal")} for tc in test_cases]})
+              "test_cases": [{k: tc.get(k) for k in ("id", "title", "rule", "persona", "start_url", "goal")}
+                             for tc in test_cases]})
         return {"test_cases": test_cases, "round": round_}
 
     def fan_out(state: TeamState):
@@ -105,13 +117,42 @@ def build_graph(emit: Emit, headless: bool = True):
         feedback = needs_replan(current, state["round"])
         return {"replan": bool(feedback), "feedback": feedback}
 
+    def current_results(state: TeamState) -> list[dict]:
+        return sorted((r for r in state["results"] if r["round"] == state["round"]), key=lambda r: int(r["id"][2:]))
+
+    def reporter(state: TeamState) -> dict:
+        issues = build_issues(current_results(state))
+        reports = sum(len(r["bugs"]) for r in current_results(state))
+        emit({"type": "issues", "issues": [public_issue(i) for i in issues],
+              "text": f"Reporter merged {reports} bug reports into {len(issues)} issues"})
+        return {"issues": issues}
+
+    def reproducer(state: TeamState) -> dict:
+        """Replay each issue in a fresh browser, in parallel. Off with limits.reproduce: false."""
+        issues, limits = state["issues"], state["limits"]
+        if not issues or not limits.get("reproduce", True):
+            return {}
+        emit({"type": "stage", "stage": "reproducer", "text": f"Replaying {len(issues)} issues in fresh browsers"})
+        by_id = {r["id"]: r for r in current_results(state)}
+        cases = {tc["id"]: tc for tc in state["test_cases"]}
+
+        def one(issue):
+            tc_id = issue["source"]["test_case"]
+            outcome = reproduce(issue, by_id[tc_id], cases[tc_id], state["site"], limits, headless, emit)
+            emit({"type": "reproduced", "id": issue["id"], **outcome})
+            return {**issue, **{"reproduced": outcome["reproduced"], "replay_evidence": outcome["evidence"]}}
+
+        with ThreadPoolExecutor(max_workers=limits["max_workers"]) as pool:
+            return {"issues": list(pool.map(one, issues))}
+
     def report(state: TeamState) -> dict:
         site = state["site"]
-        results = sorted((r for r in state["results"] if r["round"] == state["round"]),
-                         key=lambda r: int(r["id"][2:]))
+        issues = [public_issue(i) for i in state.get("issues", [])]
         run = {"site": site["name"], "url": site["url"], "rules": site["rules"], "rounds": state["round"],
-               "usage": usage_summary(), "site_map": state["site_map"],
-               "test_cases": state["test_cases"], "results": results}
+               "usage": usage_summary(), "site_map": state["site_map"], "test_cases": state["test_cases"],
+               "results": current_results(state),
+               "issues": [i for i in issues if i.get("reproduced") is not False],      # confirmed
+               "dropped": [i for i in issues if i.get("reproduced") is False]}         # did not happen again
         return {"run": run}
 
     graph = StateGraph(TeamState)
@@ -119,13 +160,17 @@ def build_graph(emit: Emit, headless: bool = True):
     graph.add_node("planner", planner)
     graph.add_node("tester", tester)
     graph.add_node("supervisor", supervisor)
+    graph.add_node("reporter", reporter)
+    graph.add_node("reproducer", reproducer)
     graph.add_node("report", report)
     graph.add_edge(START, "mapper")
     graph.add_edge("mapper", "planner")
     graph.add_conditional_edges("planner", fan_out, ["tester", END])
     graph.add_edge("tester", "supervisor")            # waits for every tester of the round (fan-in)
-    graph.add_conditional_edges("supervisor", lambda s: "planner" if s["replan"] else "report",
-                                ["planner", "report"])
+    graph.add_conditional_edges("supervisor", lambda s: "planner" if s["replan"] else "reporter",
+                                ["planner", "reporter"])
+    graph.add_edge("reporter", "reproducer")
+    graph.add_edge("reproducer", "report")
     graph.add_edge("report", END)
     return graph.compile()
 
@@ -150,7 +195,8 @@ def run_pipeline(site: dict, limits: dict, emit: Emit, headless: bool = True, pl
     out.write_text(json.dumps(run, indent=2), encoding="utf-8")
     run["file"] = out.name
     emit({"type": "done", "file": out.name, "seconds": run["seconds"], "usage": run["usage"],
-          "rounds": run["rounds"], "total_bugs": sum(len(r["bugs"]) for r in run["results"]),
+          "rounds": run["rounds"], "issues": run["issues"], "dropped": run["dropped"],
+          "total_bugs": len(run["issues"]), "reports": sum(len(r["bugs"]) for r in run["results"]),
           "workers": len(run["results"])})
     return run
 

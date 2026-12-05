@@ -22,7 +22,14 @@ export default function WorkerCard({ testCase, worker, maxSteps }) {
     <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{testCase.id}</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            {testCase.id}
+            {testCase.persona && (
+              <span className="ml-2 rounded-full bg-violet-100 px-2 py-0.5 normal-case tracking-normal text-violet-700">
+                {testCase.persona} user
+              </span>
+            )}
+          </p>
           <h3 className="font-medium text-slate-900">{testCase.title}</h3>
         </div>
         <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold uppercase ${BADGES[verdict] ?? BADGES.waiting}`}>

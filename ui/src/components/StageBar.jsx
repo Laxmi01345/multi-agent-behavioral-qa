@@ -1,20 +1,23 @@
 import { STAGES } from '../runState'
 
-const LABELS = { mapper: 'Mapper', planner: 'Planner', workers: 'Workers', judge: 'Judge', done: 'Report' }
+const LABELS = {
+  mapper: 'Mapper', planner: 'Planner', workers: 'Workers', judge: 'Judge', reproducer: 'Reproducer', done: 'Report',
+}
 const HINTS = {
   mapper: 'explores pages',
   planner: 'writes test cases',
   workers: 'test like users',
   judge: 'checks evidence',
+  reproducer: 'replays bugs',
   done: 'final bugs',
 }
 
-// The five stages of a run, with the current one highlighted.
+// The stages of a run, with the current one highlighted.
 export default function StageBar({ stage, text, failed }) {
   const current = STAGES.indexOf(stage)
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <ol className="grid grid-cols-5 gap-2">
+      <ol className="grid grid-cols-6 gap-2">
         {STAGES.map((s, i) => {
           const state = i < current || stage === 'done' ? 'done' : i === current ? 'active' : 'todo'
           return (

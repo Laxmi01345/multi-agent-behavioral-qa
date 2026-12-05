@@ -96,4 +96,8 @@ def act(page, action: dict) -> str:
                 element.first.fill(value, timeout=5000)
                 return f"filled '{target}' with '{value}'"
         return f"no field called '{target}'"
+    if action["action"] == "back":
+        page.go_back()
+        settle(page)
+        return "went back to the previous page"
     return f"unknown action '{action['action']}'"

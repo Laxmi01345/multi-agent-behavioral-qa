@@ -13,7 +13,7 @@ import sys
 from behavioral_qa.config import load_targets
 from behavioral_qa.pipeline import run_pipeline
 
-STAGE_NUMBERS = {"mapper": 1, "planner": 2, "workers": 3, "judge": 4}
+STAGE_NUMBERS = {"mapper": 1, "planner": 2, "workers": 3, "judge": 4, "reproducer": 5}
 
 
 def print_event(e: dict) -> None:
@@ -41,9 +41,22 @@ def print_event(e: dict) -> None:
         for b in e["rejected"]:
             print(f"   REJECTED: {b['bug'][:80]} ({b['reason']})")
         print(f"   Worker flagged {e['suspicions']}, Judge kept {len(e['bugs'])}")
+    elif kind == "issues":
+        print(f"\n=== REPORTER: {e['text']} ===")
+        for i in e["issues"]:
+            print(f"  {i['id']} ({i['severity']}) {i['bug'][:90]}  [found by {', '.join(i['found_by'])}]")
+    elif kind == "reproduced":
+        print(f"  {e['id']}: {'REPRODUCED' if e['reproduced'] else 'not reproduced, dropped'} ({e['steps']} steps)")
     elif kind == "done":
+        for i in e["issues"]:
+            print(f"\nISSUE {i['id']} ({i['severity']}): {i['bug']}")
+            print(f"   rule: {i['rule']}")
+            print(f"   evidence: {i['evidence'][0]}  (found by {', '.join(i['found_by'])})")
+        for i in e["dropped"]:
+            print(f"\nDROPPED {i['id']}: {i['bug'][:90]} (did not happen again)")
         u = e["usage"]
-        print(f"\n{e['total_bugs']} bug report(s) from {e['workers']} workers in {e['seconds']}s, "
+        print(f"\n{e['total_bugs']} confirmed issue(s) from {e['reports']} report(s) by {e['workers']} workers "
+              f"in {e['seconds']}s, "
               f"{u['llm_calls']} LLM calls, {u['input_tokens'] + u['output_tokens']} tokens")
         print(f"Full run saved to runs/{e['file']}")
 

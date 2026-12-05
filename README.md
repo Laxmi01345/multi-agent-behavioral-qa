@@ -6,7 +6,7 @@ The team runs as a LangGraph graph (supervisor, parallel Workers), the browser i
 behind a guard layer that enforces allowed sites and step limits in code, and the whole team is also available
 as an MCP server, so AI assistants (Claude, Cursor) can call "test this website" as a tool.
 
-Status: Mapper, Planner, parallel Workers, Judge, scorecard and web UI working. Design: see [PROJECT.md](PROJECT.md).
+Status: full team working (Mapper, Planner, Workers with personas, Judge, Reporter, Reproducer), web UI, MCP server, scorecard. Design: see [PROJECT.md](PROJECT.md).
 
 ![Web UI after a run: 5 test cases, 3 bugs confirmed with evidence](docs/ui-screenshot.png)
 
@@ -34,14 +34,18 @@ graph TD;
 	planner(planner)
 	tester(tester)
 	supervisor(supervisor)
+	reporter(reporter)
+	reproducer(reproducer)
 	report(report)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> mapper;
 	mapper --> planner;
 	planner -.-> __end__;
 	planner -.-> tester;
+	reporter --> reproducer;
+	reproducer --> report;
 	supervisor -.-> planner;
-	supervisor -.-> report;
+	supervisor -.-> reporter;
 	tester --> supervisor;
 	report --> __end__;
 	classDef default fill:#f2f0ff,line-height:1.2
@@ -50,10 +54,18 @@ graph TD;
 ```
 - **mapper** (code): visits the site and records pages, buttons, links and fields.
 - **planner** (LLM + code checks): writes test cases from the site map and the rules.
-- **tester** x N, in parallel (one per test case): a Worker uses the site in its own browser, then a separate
-  **Judge** decides which rules were broken. Every bug must quote the page, and code checks the quote.
+- **tester** x N, in parallel (one per test case): a Worker uses the site in its own browser with a **persona**
+  (careful, impatient, confused or chaos), then a separate **Judge** decides which rules were broken.
+  Every bug must quote the page, and code checks the quote.
 - **supervisor** (code): if most testers got stuck, sends feedback to the planner and re-plans once.
-- **report**: saves the run (steps, evidence, cost) to `runs/`. `evaluate.py` scores it against `truth/`.
+- **reporter**: merges duplicate reports into issues (same wrong behaviour, not just same rule) and ranks them.
+- **reproducer**: replays every issue in a fresh browser; issues that don't happen again are dropped as flukes.
+- **report**: saves the run (steps, evidence, issues, cost) to `runs/`. `evaluate.py` scores it against `truth/`.
+
+## Evals
+`python eval_runs.py --runs 5` runs the team and a single-agent baseline 5 times each, grades every run against
+the answer key in `truth/` (recall, precision, false alarms, duplicates, cost) and writes `docs/eval-results.md`.
+Groq's free tier (200k tokens/day) covers about 2-3 team runs a day; the script stops cleanly at the limit.
 
 ## Use it from an AI assistant (MCP)
 `mcp_server.py` exposes the team as MCP tools: `list_example_sites`, `plan_tests(url, rules)`, `test_website(url, rules)`.

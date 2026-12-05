@@ -2,12 +2,12 @@
 // The server sends small events in order (start, page, plan, step, judged, done, end);
 // replaying them from the start always gives the same picture, so a refresh can't lose anything.
 
-export const STAGES = ['mapper', 'planner', 'workers', 'judge', 'done']
+export const STAGES = ['mapper', 'planner', 'workers', 'judge', 'reproducer', 'done']
 
 export function deriveRun(events) {
   const run = {
     site: null, limits: null, stage: null, stageText: '',
-    pages: [], testCases: [], workers: {}, summary: null, error: null, finished: false,
+    pages: [], testCases: [], workers: {}, issues: [], replays: {}, summary: null, error: null, finished: false,
   }
   for (const e of events) {
     switch (e.type) {
@@ -33,9 +33,18 @@ export function deriveRun(events) {
         if (w) {
           w.steps.push(e)
           w.verdict = 'running'
+        } else if (e.id.startsWith('R-')) {
+          run.replays[e.id.slice(2)] = { ...(run.replays[e.id.slice(2)] ?? {}), steps: e.step }
         }
         break
       }
+      case 'issues':
+        run.issues = e.issues
+        run.stageText = e.text
+        break
+      case 'reproduced':
+        run.replays[e.id] = { ...(run.replays[e.id] ?? {}), done: true, reproduced: e.reproduced }
+        break
       case 'judged':
         Object.assign(run.workers[e.id] ?? {}, {
           verdict: e.verdict, summary: e.summary, bugs: e.bugs, rejected: e.rejected, suspicions: e.suspicions,
@@ -54,10 +63,4 @@ export function deriveRun(events) {
     }
   }
   return run
-}
-
-export function allBugs(run) {
-  return run.testCases.flatMap((tc) =>
-    (run.workers[tc.id]?.bugs ?? []).map((b) => ({ ...b, testCase: tc.id, title: tc.title })),
-  )
 }

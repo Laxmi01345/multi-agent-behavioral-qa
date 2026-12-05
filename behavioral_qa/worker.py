@@ -8,7 +8,15 @@ from playwright.sync_api import sync_playwright
 from behavioral_qa.browser import act, follow_route, is_allowed, observe
 
 LOG_PAGE_TEXT = 1200   # characters of page text kept per step for the Judge
-from behavioral_qa.llm import ask_json
+
+# How each persona behaves. Different behaviour takes different routes, and different routes find different bugs.
+PERSONAS = {
+    "careful": "You are a careful user: do each step once, in order, and read every result.",
+    "impatient": "You are an impatient user: click buttons twice, press back and retry, don't wait to read.",
+    "confused": "You are a confused user: sometimes do steps in the wrong order or change your mind, then carry on.",
+    "chaos": "You are a chaos tester: type odd input (-1, 0, 99999, very long text, emoji, spaces) into fields.",
+}
+from behavioral_qa.llm import DailyLimitReached, ask_json
 
 SYSTEM = """You are a QA tester carrying out ONE test case in a real browser, like a real user.
 Do what the test case says, check the results carefully (do the maths yourself), and compare with the rules.
@@ -16,6 +24,7 @@ Do what the test case says, check the results carefully (do the maths yourself),
 Each turn you get the test case, what you did so far, and the current page. Reply with ONE action as JSON:
   {"thought": "...", "action": "click", "target": "<exact button or link text>"}
   {"thought": "...", "action": "fill", "target": "<field name>", "value": "<text>"}
+  {"thought": "...", "action": "back"}
   {"thought": "...", "action": "report", "bug": "<what looks wrong>", "evidence": "<exact page text>"}
   {"thought": "...", "action": "done", "verdict": "pass" or "fail", "summary": "<one line>"}
 Fill fields before clicking the button that submits them.
@@ -49,6 +58,7 @@ def run_worker(test_case: dict, rules: list[str], allowed_domains: list[str],
             result["steps"] = step
             # Context control: only the CURRENT page is sent in full. Older steps are one line each.
             user = (
+                f"YOUR BEHAVIOUR: {PERSONAS.get(test_case.get('persona'), PERSONAS['careful'])}\n"
                 f"TEST CASE: {test_case['goal']}\n"
                 f"RULES:\n" + "\n".join(f"- {r}" for r in rules) + "\n\n"
                 f"WHAT YOU DID SO FAR:\n" + ("\n".join(history) or "(nothing yet)") + "\n\n"
@@ -57,6 +67,8 @@ def run_worker(test_case: dict, rules: list[str], allowed_domains: list[str],
             )
             try:
                 action = ask_json(SYSTEM, user, temperature=0)   # steady, repeatable actions
+            except DailyLimitReached:
+                raise                                            # no point trying the next steps
             except Exception as e:
                 note = f"Your last reply could not be used ({str(e)[:80]}). Reply with one JSON action."
                 continue

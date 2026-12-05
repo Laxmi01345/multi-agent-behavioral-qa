@@ -97,10 +97,10 @@ rules (spec) + site URL
 | 5 ✅ | Judge + structured bug report with evidence | grounding, structured output |
 | 6–7 | Revision notes, 2-minute explanation, buffer | |
 | 8 ✅ | Mapper + Planner + one Worker per test case, per-session cart in the shop | orchestrator-workers, dynamic fan-out/fan-in |
-| 9 | Personas, Reproducer, Reporter with dedupe | multi-agent roles, false-positive control |
-| 10 | Budgets, retries, bad-JSON handling | robustness |
+| 9 ✅ (5 Dec) | Personas, Reproducer, Reporter with dedupe | multi-agent roles, false-positive control |
+| 10 (rate-limit waits ✅) | Budgets, retries, bad-JSON handling | robustness |
 | 11 ✅ (5 Dec, changed) | The team exposed as an MCP server (`mcp_server.py`); browser stays direct Playwright | MCP |
-| 12 (scorecard ✅) | Evals: 5 runs, more planted bugs, team vs single-agent baseline | evaluation |
+| 12 (scorecard + eval_runs.py ✅, 5-run results pending quota) | Evals: 5 runs, more planted bugs, team vs single-agent baseline | evaluation |
 | 13 | README, diagram, demo video, GitHub | communication |
 | 14 | Buffer + interview practice | |
 

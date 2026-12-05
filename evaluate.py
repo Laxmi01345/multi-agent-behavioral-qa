@@ -50,10 +50,20 @@ def _words(text: str) -> str:
     return re.sub(r"[^a-z0-9 ]", "", text.lower()).strip()
 
 
+def reports_of(run: dict) -> list[dict]:
+    """What the team finally reported. New runs: the merged, reproduced issues (what a user reads).
+    Older runs (before the Reporter): every Judge-confirmed bug of every tester."""
+    if "issues" in run:
+        titles = {r["id"]: r["title"] for r in run["results"]}
+        return [{"bug": i["bug"], "evidence": i["evidence"][0],
+                 "context": "found by " + ", ".join(titles.get(t, t) for t in i["found_by"])} for i in run["issues"]]
+    return [{**b, "context": f"{r.get('title', '')}. {r.get('summary', '')}"} for r in run["results"] for b in r["bugs"]]
+
+
 def scorecard(run: dict, known_bugs: list[dict] | None, matches: list[str | None]) -> dict:
     """All the numbers for one run. Plain code, no LLM, so it is easy to test."""
     results = run["results"]
-    reports = [b for r in results for b in r["bugs"]]
+    reports = reports_of(run)
     rules = run.get("rules", [])
     planned_rules = {_words(tc.get("rule", "")) for tc in run["test_cases"]}
     usage = run.get("usage", {})
@@ -79,6 +89,32 @@ def scorecard(run: dict, known_bugs: list[dict] | None, matches: list[str | None
     return card
 
 
+def known_bugs_for(site: str) -> list[dict] | None:
+    truth_file = ROOT / "truth" / f"{site}.yaml"
+    return yaml.safe_load(truth_file.read_text())["bugs"] if truth_file.exists() else None
+
+
+def grade(run: dict):
+    """Grade one run against its answer key. Returns (known_bugs, reports, matches, card)."""
+    known_bugs = known_bugs_for(run["site"])
+    reports = reports_of(run)
+    matches = match_reports(reports, known_bugs) if known_bugs is not None else []
+    return known_bugs, reports, matches, scorecard(run, known_bugs, matches)
+
+
+def save_score(run_name: str, card: dict) -> None:
+    """Append one scorecard to runs/scores.csv, so runs can be compared over time."""
+    scores = ROOT / "runs" / "scores.csv"
+    is_new = not scores.exists()
+    with scores.open("a", newline="") as f:
+        row = {"graded": f"{datetime.now():%Y-%m-%d %H:%M}", "run": run_name, **card}
+        row["found"], row["missed"] = " ".join(card.get("found", [])), " ".join(card.get("missed", []))
+        writer = csv.DictWriter(f, fieldnames=CSV_COLUMNS, extrasaction="ignore")
+        if is_new:
+            writer.writeheader()
+        writer.writerow(row)
+
+
 def pct(x) -> str:
     return "n/a" if x is None else f"{x:.0%}"
 
@@ -91,12 +127,7 @@ def main():
     if "rules" not in run:                                   # runs saved before rules were stored
         run["rules"] = next(s["rules"] for s in load_targets()["sites"] if s["name"] == run["site"])
 
-    truth_file = ROOT / "truth" / f"{run['site']}.yaml"
-    known_bugs = yaml.safe_load(truth_file.read_text())["bugs"] if truth_file.exists() else None
-    # Each report plus its test case and the Worker's summary, so the grader sees the whole story.
-    reports = [{**b, "context": f"{r['title']}. {r['summary']}"} for r in run["results"] for b in r["bugs"]]
-    matches = match_reports(reports, known_bugs) if known_bugs is not None else []
-    card = scorecard(run, known_bugs, matches)
+    known_bugs, reports, matches, card = grade(run)
 
     print(f"\n=== SCORECARD: {path.name} ===")
     if known_bugs is None:
@@ -116,16 +147,8 @@ def main():
         for report, match in zip(reports, matches):
             print(f"    {match or 'FALSE ALARM?':<12} {report['bug'][:90]}")
 
-    scores = ROOT / "runs" / "scores.csv"
-    is_new = not scores.exists()
-    with scores.open("a", newline="") as f:
-        row = {"graded": f"{datetime.now():%Y-%m-%d %H:%M}", "run": path.name, **card}
-        row["found"], row["missed"] = " ".join(card.get("found", [])), " ".join(card.get("missed", []))
-        writer = csv.DictWriter(f, fieldnames=CSV_COLUMNS, extrasaction="ignore")
-        if is_new:
-            writer.writeheader()
-        writer.writerow(row)
-    print(f"\nAdded to {scores.relative_to(ROOT)}")
+    save_score(path.name, card)
+    print("\nAdded to runs/scores.csv")
 
 
 if __name__ == "__main__":

@@ -32,3 +32,10 @@ def test_coverage_and_completion():
 
 def test_no_answer_key_means_no_recall():
     assert "recall" not in scorecard(RUN, None, [])
+
+
+def test_new_runs_are_graded_on_merged_issues():
+    run = {**RUN, "issues": [{"bug": "a", "evidence": ["step 1"], "found_by": ["TC1", "TC2"]}],
+           "results": [{**r, "id": f"TC{i}", "title": "t"} for i, r in enumerate(RUN["results"], 1)]}
+    card = scorecard(run, KNOWN, ["B1"])
+    assert card["bug_reports"] == 1 and card["duplicates"] == 0 and card["recall"] == 1 / 3

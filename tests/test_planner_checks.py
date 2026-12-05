@@ -21,3 +21,9 @@ def test_limit_and_clean_ids():
     raw = [{"id": "x", "title": "t", "rule": "r", "goal": "g", "start_url": "http://shop/cart"}] * 4
     cases = check_test_cases(raw, SITE_MAP, 2)
     assert [c["id"] for c in cases] == ["TC1", "TC2"]
+
+
+def test_unknown_persona_becomes_careful():
+    raw = [{"title": "t", "rule": "r", "goal": "g", "start_url": "http://shop/", "persona": "hacker"},
+           {"title": "t", "rule": "r", "goal": "g", "start_url": "http://shop/", "persona": "chaos"}]
+    assert [c["persona"] for c in check_test_cases(raw, SITE_MAP, 5)] == ["careful", "chaos"]

@@ -5,17 +5,16 @@ import os
 import time
 
 from dotenv import load_dotenv
-from openai import OpenAI
+from openai import OpenAI, RateLimitError
 
 load_dotenv()
 
 MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
 
-# max_retries: if Groq says "too many requests", wait and try again instead of crashing.
 _client = OpenAI(
     api_key=os.environ["GROQ_API_KEY"],
     base_url="https://api.groq.com/openai/v1",
-    max_retries=5,
+    max_retries=2,        # quick retries for network blips; rate limits are handled by _create_with_patience
 )
 
 
@@ -38,11 +37,43 @@ def usage_summary() -> dict:
     }
 
 
+RATE_LIMIT_TRIES = 8      # how many times to wait and retry when the provider says "too many requests"
+MAX_WAIT_SECONDS = 65     # per-minute limits reset within a minute; anything longer is a daily limit
+
+
+class DailyLimitReached(RuntimeError):
+    """The provider's daily quota is used up: waiting a minute won't help."""
+
+
+def wait_seconds(headers) -> float | None:
+    """How long the provider asks us to wait (the retry-after header), or None if it doesn't say."""
+    try:
+        return float(headers.get("retry-after"))
+    except (TypeError, ValueError):
+        return None
+
+
+def _create_with_patience(**request):
+    """Free tiers allow only a few thousand tokens per minute, and parallel Workers hit that quickly.
+    On "too many requests", wait as long as the provider asks, then try again."""
+    for attempt in range(1, RATE_LIMIT_TRIES + 1):
+        try:
+            return _client.chat.completions.create(**request)
+        except RateLimitError as e:
+            wait = wait_seconds(e.response.headers)
+            if wait is not None and wait > MAX_WAIT_SECONDS:
+                raise DailyLimitReached(f"LLM usage limit reached; try again in {wait / 60:.0f} min. "
+                                        f"Provider says: {str(e)[:300]}") from e
+            if attempt == RATE_LIMIT_TRIES:
+                raise
+            time.sleep(min(wait or 10 * attempt, MAX_WAIT_SECONDS) + 1)
+
+
 def ask_json(system: str, user: str, temperature: float = 0.3) -> dict:
     """Send instructions + one message, get back a JSON object.
     temperature: 0 = always the same answer (steady), higher = more varied ideas."""
     started = time.time()
-    reply = _client.chat.completions.create(
+    reply = _create_with_patience(
         model=MODEL,
         messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
         response_format={"type": "json_object"},

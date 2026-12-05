@@ -68,15 +68,17 @@ async def plan_tests(url: str, rules: list[str]) -> dict:
 
 @mcp.tool()
 async def test_website(url: str, rules: list[str]) -> dict:
-    """Test a website like real users: explore it, plan tests, run them in browsers, and report only the bugs
-    a separate Judge could prove with a quote from the page. Takes a few minutes.
+    """Test a website like real users: explore it, plan tests, run them in browsers with different user
+    behaviours, and report only bugs that a separate Judge proved with a quote from the page and that happened
+    again when replayed in a fresh browser. Duplicates are merged. Takes a few minutes.
 
     url: full address, e.g. http://localhost:8000. rules: how the site should behave, one rule per item.
     """
     run = await anyio.to_thread.run_sync(_run, url, rules, False)
     return {
-        "bugs": [{"rule": b["rule"], "bug": b["bug"], "evidence": b["evidence"], "severity": b["severity"],
-                  "found_by": r["title"]} for r in run["results"] for b in r["bugs"]],
+        "bugs": [{"rule": i["rule"], "bug": i["bug"], "severity": i["severity"], "evidence": i["evidence"],
+                  "found_by": i["found_by"], "reproduced": i.get("reproduced")} for i in run["issues"]],
+        "dropped_as_not_reproducible": [i["bug"] for i in run["dropped"]],
         "test_cases": [{"title": r["title"], "verdict": r["verdict"], "summary": r["summary"]} for r in run["results"]],
         "cost": {**run["usage"], "seconds": run["seconds"]},
         "saved_run": f"runs/{run['file']}",

@@ -22,6 +22,6 @@ def test_replans_only_once():
 
 def test_graph_has_the_team_and_the_replan_loop():
     graph = build_graph(lambda e: None).get_graph()
-    assert {"mapper", "planner", "tester", "supervisor", "report"} <= set(graph.nodes)
+    assert {"mapper", "planner", "tester", "supervisor", "reporter", "reproducer", "report"} <= set(graph.nodes)
     edges = {(e.source, e.target) for e in graph.edges}
     assert ("supervisor", "planner") in edges and ("planner", "tester") in edges
