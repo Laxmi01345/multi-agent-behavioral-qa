@@ -8,6 +8,7 @@ limits:
   max_workers: 3       # Workers running at the same time
   max_steps: 15        # browser actions per Worker before it is stopped
   pause_seconds: 1     # wait between actions, so we never hammer a site
+  max_llm_calls: 150   # cap per run, so one run can't use a whole day's free quota
 
 sites:
   - name: local-shop
@@ -27,3 +28,15 @@ sites:
       - The cart total equals the sum of price x quantity, and the cart counter equals the number of items.
       - An order cannot be placed when the cart is empty.
       - Checkout must not accept an order without an email, full name, address and card number.
+
+  - name: saucedemo-problem-user
+    url: https://www.saucedemo.com/
+    allowed_domains: [www.saucedemo.com, saucedemo.com]
+    # A demo shop built by Sauce Labs for practising test automation. "problem_user" has deliberate bugs.
+    notes: Log in with username problem_user and password secret_sauce (public demo login shown on the login page).
+    rules:
+      - Clicking "Add to cart" on a product adds that product to the cart and increases the cart badge by 1.
+      - Each product's details page shows the same name and price as on the product list.
+      - Sorting by "Price (low to high)" lists products from the cheapest to the most expensive.
+      - Checkout continues only when first name, last name and postal code are all filled in, and accepts them when they are.
+      - On the checkout overview, Item total equals the sum of the prices of the items in the cart.

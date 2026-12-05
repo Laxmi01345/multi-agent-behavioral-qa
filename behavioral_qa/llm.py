@@ -5,7 +5,7 @@ import os
 import time
 
 from dotenv import load_dotenv
-from openai import OpenAI, RateLimitError
+from openai import BadRequestError, OpenAI, RateLimitError
 
 load_dotenv()
 
@@ -24,8 +24,8 @@ usage_log = []
 
 
 def reset_usage() -> None:
-    """Start counting from zero (one count per run; the web server runs many runs in one process)."""
-    usage_log.clear()
+    """Start counting from zero, without a budget (kept for older callers)."""
+    start_run()
 
 
 def usage_summary() -> dict:
@@ -39,10 +39,25 @@ def usage_summary() -> dict:
 
 RATE_LIMIT_TRIES = 8      # how many times to wait and retry when the provider says "too many requests"
 MAX_WAIT_SECONDS = 65     # per-minute limits reset within a minute; anything longer is a daily limit
+JSON_TRIES = 2            # extra attempts when the model writes invalid JSON
 
 
 class DailyLimitReached(RuntimeError):
     """The provider's daily quota is used up: waiting a minute won't help."""
+
+
+class BudgetExceeded(RuntimeError):
+    """This run used all the LLM calls it was allowed (limits.max_llm_calls)."""
+
+
+call_budget = None        # max LLM calls for the current run; set by start_run()
+
+
+def start_run(budget: int | None = None) -> None:
+    """Start counting a new run from zero, with an optional cap on its LLM calls."""
+    global call_budget
+    call_budget = budget
+    usage_log.clear()
 
 
 def wait_seconds(headers) -> float | None:
@@ -56,9 +71,15 @@ def wait_seconds(headers) -> float | None:
 def _create_with_patience(**request):
     """Free tiers allow only a few thousand tokens per minute, and parallel Workers hit that quickly.
     On "too many requests", wait as long as the provider asks, then try again."""
+    bad_json = 0
     for attempt in range(1, RATE_LIMIT_TRIES + 1):
         try:
             return _client.chat.completions.create(**request)
+        except BadRequestError as e:
+            # The model wrote invalid JSON and the provider rejected it. A new attempt usually works.
+            if "validate JSON" not in str(e) or bad_json == JSON_TRIES:
+                raise
+            bad_json += 1
         except RateLimitError as e:
             wait = wait_seconds(e.response.headers)
             if wait is not None and wait > MAX_WAIT_SECONDS:
@@ -72,6 +93,8 @@ def _create_with_patience(**request):
 def ask_json(system: str, user: str, temperature: float = 0.3) -> dict:
     """Send instructions + one message, get back a JSON object.
     temperature: 0 = always the same answer (steady), higher = more varied ideas."""
+    if call_budget is not None and len(usage_log) >= call_budget:
+        raise BudgetExceeded(f"This run used its budget of {call_budget} LLM calls")
     started = time.time()
     reply = _create_with_patience(
         model=MODEL,

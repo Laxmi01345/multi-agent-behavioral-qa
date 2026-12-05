@@ -46,7 +46,8 @@ def print_event(e: dict) -> None:
         for i in e["issues"]:
             print(f"  {i['id']} ({i['severity']}) {i['bug'][:90]}  [found by {', '.join(i['found_by'])}]")
     elif kind == "reproduced":
-        print(f"  {e['id']}: {'REPRODUCED' if e['reproduced'] else 'not reproduced, dropped'} ({e['steps']} steps)")
+        outcome = {True: "REPRODUCED", False: "not reproduced, dropped", None: "not checked (out of LLM calls), kept"}
+        print(f"  {e['id']}: {outcome[e['reproduced']]} ({e['steps']} steps)")
     elif kind == "done":
         for i in e["issues"]:
             print(f"\nISSUE {i['id']} ({i['severity']}): {i['bug']}")

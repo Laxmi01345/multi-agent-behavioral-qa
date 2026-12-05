@@ -21,7 +21,7 @@ from datetime import datetime
 
 from behavioral_qa.config import ROOT, load_targets
 from behavioral_qa.judge import judge
-from behavioral_qa.llm import DailyLimitReached, reset_usage, usage_summary
+from behavioral_qa.llm import DailyLimitReached, start_run, usage_summary
 from behavioral_qa.pipeline import run_pipeline
 from behavioral_qa.worker import run_worker
 from evaluate import grade, save_score
@@ -32,13 +32,13 @@ METRICS = ["recall", "precision", "false_alarms", "duplicates", "llm_calls", "to
 def baseline_run(site: dict, limits: dict) -> dict:
     """One agent, no Mapper/Planner/personas/Reporter/Reproducer: the simple design we compare against."""
     started = time.time()
-    reset_usage()
+    start_run()
     task = {"id": "TC1", "title": "Single agent: find rule violations", "start_url": site["url"],
             "persona": "careful",
             "goal": "Explore this website like a user and check every rule below. Find any place where the site "
                     "breaks a rule, report each problem with the exact page text, then finish."}
     result = run_worker(task, site["rules"], site["allowed_domains"], limits["max_steps"] * 2,
-                        limits["pause_seconds"], emit=lambda e: None)
+                        limits["pause_seconds"], emit=lambda e: None, notes=site.get("notes", ""))
     result["bugs"], result["rejected"] = judge(task, result, site["rules"])
     return {"site": site["name"], "rules": site["rules"], "test_cases": [], "results": [result],
             "usage": usage_summary(), "seconds": round(time.time() - started)}

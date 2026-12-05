@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 
 MAX_PAGE_TEXT = 3000   # characters of page text sent to the LLM, to keep each call small
 MAP_PAGE_TEXT = 800    # shorter text per page in the site map, so many pages fit in one Planner call
+SPA_RENDER_MS = 600    # extra wait after an action, for pages that redraw themselves (React, Vue)
 
 
 def is_allowed(url: str, allowed_domains: list[str]) -> bool:
@@ -29,7 +30,10 @@ def describe(page) -> dict:
     return {
         "url": page.url,
         "title": page.title(),
-        "buttons": [b for b in (_label(e) for e in page.query_selector_all("button")) if b],
+        # <button> elements, plus <input type="submit"> / <input type="button"> (their label is their value).
+        "buttons": [b for b in (_label(e) for e in page.query_selector_all("button")) if b]
+                   + [v for v in (e.get_attribute("value")
+                                  for e in page.query_selector_all("input[type=submit], input[type=button]")) if v],
         "links": [a for a in (_label(e) for e in page.query_selector_all("a")) if a],
         "fields": fields,
         "text": " ".join(page.inner_text("body").split())[:MAP_PAGE_TEXT],   # what the page says (prices etc.)
@@ -56,6 +60,9 @@ def settle(page, seconds: float = 5) -> None:
         page.wait_for_load_state("networkidle", timeout=seconds * 1000)
     except Exception:
         pass
+    # Single-page apps (React, Vue) redraw the page without loading a new one, so "network idle" can come
+    # before the new content is on screen. A short pause makes sure we read the page AFTER it changed.
+    page.wait_for_timeout(SPA_RENDER_MS)
 
 
 def open_page(page, url: str) -> None:
@@ -79,6 +86,8 @@ def act(page, action: dict) -> str:
             page.get_by_role("button", name=target, exact=True),
             page.get_by_role("link", name=target, exact=True),
             page.get_by_text(target, exact=True),
+            # The agent sometimes names an element by its id / name / test id instead of its label.
+            page.locator(f"[id={json.dumps(target)}], [name={json.dumps(target)}], [data-test={json.dumps(target)}]"),
         ):
             if element.count():
                 element.first.click(timeout=5000)

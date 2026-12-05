@@ -53,6 +53,11 @@ export default function Report({ run }) {
                       reproduced ✓
                     </span>
                   )}
+                  {issue.reproduced === null && (
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                      not replayed
+                    </span>
+                  )}
                   <span className={`rounded-full px-2.5 py-1 text-xs font-semibold uppercase ${SEVERITY[issue.severity] ?? SEVERITY.medium}`}>
                     {issue.severity}
                   </span>

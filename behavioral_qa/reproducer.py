@@ -32,7 +32,11 @@ def reproduce(issue: dict, original: dict, test_case: dict, site: dict, limits: 
               "start_url": test_case["start_url"], "route": test_case.get("route", [test_case["start_url"]]),
               "goal": replay_goal(issue, original["history"])}
     result = run_worker(replay, site["rules"], site["allowed_domains"],
-                        limits["max_steps"], limits["pause_seconds"], headless, emit=emit)
+                        limits["max_steps"], limits["pause_seconds"], headless, emit=emit,
+                        notes=site.get("notes", ""))
+    if result.get("out_of_llm"):
+        # The replay could not finish: "not checked" (None), which is different from "did not happen again".
+        return {"reproduced": None, "evidence": [], "steps": result["steps"]}
     accepted, _ = judge(replay, result, site["rules"])
     same_rule = [b for b in accepted if b["rule"] == issue["rule"]]
     return {"reproduced": bool(same_rule), "evidence": [b["evidence"] for b in same_rule], "steps": result["steps"]}

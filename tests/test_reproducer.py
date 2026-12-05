@@ -16,3 +16,15 @@ def test_replays_steps_up_to_the_evidence_only():
     assert "Apply coupon" in goal and "Checkout" not in goal   # steps after the evidence are not needed
     assert "reported bug" not in goal                          # the old verdict is not given to the new tester
     assert ISSUE["rule"] in goal
+
+
+def test_replay_that_runs_out_of_llm_calls_is_not_checked_rather_than_dropped():
+    from unittest.mock import patch
+    from behavioral_qa.reproducer import reproduce
+    issue = {**ISSUE, "id": "I1"}
+    tc = {"start_url": "http://shop/"}
+    site = {"rules": [ISSUE["rule"]], "allowed_domains": ["shop"]}
+    limits = {"max_steps": 5, "pause_seconds": 0}
+    with patch("behavioral_qa.reproducer.run_worker", return_value={"steps": 2, "out_of_llm": True}):
+        outcome = reproduce(issue, {"history": HISTORY}, tc, site, limits)
+    assert outcome["reproduced"] is None          # kept as "not replayed", not dropped as a fluke

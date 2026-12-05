@@ -27,3 +27,10 @@ def test_unknown_persona_becomes_careful():
     raw = [{"title": "t", "rule": "r", "goal": "g", "start_url": "http://shop/", "persona": "hacker"},
            {"title": "t", "rule": "r", "goal": "g", "start_url": "http://shop/", "persona": "chaos"}]
     assert [c["persona"] for c in check_test_cases(raw, SITE_MAP, 5)] == ["careful", "chaos"]
+
+
+def test_finds_rules_without_a_test_case_even_if_reworded():
+    from behavioral_qa.planner import uncovered_rules
+    rules = ["Coupon SAVE10 gives 10% off the total.", "Checkout needs an email address."]
+    cases = [{"rule": "coupon save10 gives 10% off the total"}]          # reworded, still covers rule 1
+    assert uncovered_rules(cases, rules) == ["Checkout needs an email address."]

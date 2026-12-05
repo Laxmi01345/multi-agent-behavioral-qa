@@ -26,7 +26,7 @@ from langgraph.types import Send
 
 from behavioral_qa.config import ROOT
 from behavioral_qa.judge import judge
-from behavioral_qa.llm import reset_usage, usage_summary
+from behavioral_qa.llm import start_run, usage_summary
 from behavioral_qa.mapper import map_site
 from behavioral_qa.planner import plan
 from behavioral_qa.reporter import build_issues
@@ -79,7 +79,7 @@ def build_graph(emit: Emit, headless: bool = True):
                 if round_ == 1 else "Supervisor: most Workers got stuck, so the Planner is writing a new plan")
         emit({"type": "stage", "stage": "planner", "text": text})
         test_cases = plan(state["site_map"], site["rules"], state["limits"]["max_test_cases"],
-                          feedback=state.get("feedback", ""))
+                          feedback=state.get("feedback", ""), notes=site.get("notes", ""))
         emit({"type": "plan", "round": round_,
               "test_cases": [{k: tc.get(k) for k in ("id", "title", "rule", "persona", "start_url", "goal")}
                              for tc in test_cases]})
@@ -99,7 +99,8 @@ def build_graph(emit: Emit, headless: bool = True):
         """One Worker carries out its test case, then a separate Judge checks the run log."""
         tc, site, limits = state["test_cases"][0], state["site"], state["limits"]
         result = run_worker(tc, site["rules"], site["allowed_domains"],
-                            limits["max_steps"], limits["pause_seconds"], headless, emit=emit)
+                            limits["max_steps"], limits["pause_seconds"], headless, emit=emit,
+                            notes=site.get("notes", ""))
         accepted, rejected = judge(tc, result, site["rules"])
         result["bugs"], result["rejected"], result["round"] = accepted, rejected, state["round"]
         if accepted:
@@ -178,7 +179,7 @@ def build_graph(emit: Emit, headless: bool = True):
 def run_pipeline(site: dict, limits: dict, emit: Emit, headless: bool = True, plan_only: bool = False) -> dict:
     """Run the team on one site and save the run to runs/. site = {"name", "url", "allowed_domains", "rules"}."""
     started = time.time()
-    reset_usage()                      # count only this run's LLM calls
+    start_run(limits.get("max_llm_calls"))   # count only this run's LLM calls, and cap them
     graph = build_graph(emit, headless)
     state = graph.invoke(
         {"site": site, "limits": limits, "plan_only": plan_only, "results": []},

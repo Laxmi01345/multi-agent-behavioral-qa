@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
-from openai import RateLimitError
+from openai import BadRequestError, RateLimitError
 
 from behavioral_qa import llm
 
@@ -28,3 +28,19 @@ def test_daily_limit_stops_with_a_clear_error():
          patch("behavioral_qa.llm.time.sleep"):
         with pytest.raises(llm.DailyLimitReached):
             llm._create_with_patience(model="m")
+
+
+def test_budget_stops_extra_calls():
+    llm.start_run(budget=2)
+    llm.usage_log.extend([{"seconds": 0, "input_tokens": 0, "output_tokens": 0}] * 2)
+    with pytest.raises(llm.BudgetExceeded):
+        llm.ask_json("system", "user")
+    llm.start_run()
+
+
+def test_retries_when_the_model_writes_invalid_json():
+    bad = BadRequestError("Failed to validate JSON", response=httpx.Response(
+        400, request=httpx.Request("POST", "https://api.groq.com")), body=None)
+    ok = MagicMock()
+    with patch.object(llm._client.chat.completions, "create", side_effect=[bad, bad, ok]):
+        assert llm._create_with_patience(model="m") is ok
