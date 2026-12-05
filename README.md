@@ -1,7 +1,7 @@
 # Multi-Agent Behavioral QA System
 
 AI agents that use a website like real users, compare what happens with a short spec of how the site should
-behave, and file bug reports where every claim cites evidence (logged actions and screenshots).
+behave, and file bug reports where every claim cites evidence (the logged step and a quote from the page, checked in code).
 The team runs as a LangGraph graph (supervisor, parallel Workers), the browser is driven with Playwright
 behind a guard layer that enforces allowed sites and step limits in code, and the whole team is also available
 as an MCP server, so AI assistants (Claude, Cursor) can call "test this website" as a tool.
