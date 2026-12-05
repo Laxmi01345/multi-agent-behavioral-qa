@@ -8,6 +8,8 @@ as an MCP server, so AI assistants (Claude, Cursor) can call "test this website"
 
 Status: Mapper, Planner, parallel Workers, Judge, scorecard and web UI working. Design: see [PROJECT.md](PROJECT.md).
 
+![Web UI after a run: 5 test cases, 3 bugs confirmed with evidence](docs/ui-screenshot.png)
+
 ## Run it with the web UI (React + Tailwind)
 ```bash
 uvicorn target_app:app --port 8000     # the practice shop with planted bugs (optional)
