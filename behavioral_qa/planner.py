@@ -17,6 +17,14 @@ Guidelines:
 - Each test case is small: one goal a tester can finish in about 10 clicks.
 - Describe the steps loosely (the site's wording may differ), but say EXACTLY what result to check,
   with the numbers worked out (e.g. "2 x $1000 = $2000, so the total must be $2000").
+- The site map shows each page as a NEW visitor sees it (empty cart, not logged in, nothing filled in).
+  Many features appear only after an action: adding an item can reveal a coupon box, a checkout link and
+  payment fields. So NEVER decide that a feature is missing because it is not in the map. If a rule mentions
+  something you can't see (checkout, coupon, email field), write steps that create the state first
+  (e.g. add an item, open the cart) and then tell the tester to find it and test the rule there.
+- Never write a test case whose goal is to confirm that something does not exist.
+- Don't assume controls you haven't seen (e.g. a quantity box). To get 2 of an item, repeat an action you have
+  seen (click "Add" twice), or tell the tester to use a quantity control only if the page has one.
 - start_url must be one of the URLs in the site map.
 - Never invent facts. Use only prices, names and messages that appear in the site map.
   If something is unknown (a price, an error message), tell the tester to read it on the page,
@@ -51,13 +59,16 @@ def check_test_cases(raw: list, site_map: list[dict], max_cases: int) -> list[di
     return good
 
 
-def plan(site_map: list[dict], rules: list[str], max_cases: int) -> list[dict]:
+def plan(site_map: list[dict], rules: list[str], max_cases: int, feedback: str = "") -> list[dict]:
+    """feedback: what went wrong with the previous plan (from the supervisor), so the new plan can avoid it."""
     if not site_map:
         raise ValueError("The Mapper found no pages, so there is nothing to plan.")
     user = (
         f"RULES:\n" + "\n".join(f"- {r}" for r in rules) + "\n\n"
         f"SITE MAP:\n{json.dumps(site_map, indent=1)}\n\n"
-        f"Write at most {max_cases} test cases."
+        + (f"YOUR PREVIOUS PLAN FAILED. Testers got stuck:\n{feedback}\n"
+           f"Write new test cases that avoid these problems.\n\n" if feedback else "")
+        + f"Write at most {max_cases} test cases."
     )
     # A bit of creativity (0.6) gives more varied ways to break the rules.
     raw = ask_json(SYSTEM, user, temperature=0.6).get("test_cases", [])

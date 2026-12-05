@@ -79,7 +79,7 @@ rules (spec) + site URL
 | Judge | LLM | Decide whether a run broke a rule; must cite evidence |
 | Reproducer | LLM | Replay a suspected bug; keep it only if it happens again |
 | Reporter | code | Merge duplicates, rank, write the report |
-| Supervisor | code (LangGraph) | Decide what runs next; enforce budgets |
+| Supervisor | code (LangGraph) | Decide what runs next: re-plan once if most testers got stuck; enforce budgets |
 
 ## Rules
 - Test only our own target app or practice sites built for testing. Fake data only.
@@ -92,15 +92,15 @@ rules (spec) + site URL
 |---|---|---|
 | 1 ✅ | Target shop (3 planted bugs) + one Worker as a plain loop | agent loop: observe → decide → act |
 | 2 | Run log file, visited pages, stop when stuck | state, stop rules |
-| 3 | LangGraph basics (toy graph) | nodes, edges, state |
-| 4 | Worker rebuilt as a LangGraph graph | conditional edges |
-| 5 | Judge + structured bug report with evidence | grounding, structured output |
+| 3 ✅ | LangGraph basics (toy graph) | nodes, edges, state |
+| 4 ✅ (whole team as a graph, 5 Dec) | Worker rebuilt as a LangGraph graph | conditional edges |
+| 5 ✅ | Judge + structured bug report with evidence | grounding, structured output |
 | 6–7 | Revision notes, 2-minute explanation, buffer | |
-| 8 | Mapper + Planner + one Worker per test case, per-session cart in the shop | orchestrator-workers, dynamic fan-out/fan-in |
+| 8 ✅ | Mapper + Planner + one Worker per test case, per-session cart in the shop | orchestrator-workers, dynamic fan-out/fan-in |
 | 9 | Personas, Reproducer, Reporter with dedupe | multi-agent roles, false-positive control |
 | 10 | Budgets, retries, bad-JSON handling | robustness |
-| 11 | Browser actions via Playwright MCP | MCP |
-| 12 | Evals: 5 runs, more planted bugs, team vs single-agent baseline | evaluation |
+| 11 ✅ (5 Dec, changed) | The team exposed as an MCP server (`mcp_server.py`); browser stays direct Playwright | MCP |
+| 12 (scorecard ✅) | Evals: 5 runs, more planted bugs, team vs single-agent baseline | evaluation |
 | 13 | README, diagram, demo video, GitHub | communication |
 | 14 | Buffer + interview practice | |
 
@@ -108,6 +108,11 @@ rules (spec) + site URL
 ```
 target_app.py    the shop being tested (planted bugs)
 agent_v1.py      Day 1: one Worker as a plain loop
+behavioral_qa/pipeline.py  the team as a LangGraph graph (used by all three entry points below)
+run_team.py      terminal entry point
+server.py + ui/  web UI (FastAPI + React/Tailwind), live progress
+mcp_server.py    MCP server: AI assistants call the team as a tool
+evaluate.py      scorecard: recall, precision, duplicates, cost (reads truth/)
 truth/           planted bugs per target (answer keys)
 notes/           revision notes per day
 tests/           pytest tests

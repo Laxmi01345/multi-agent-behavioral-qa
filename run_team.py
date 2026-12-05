@@ -1,76 +1,60 @@
-"""Run the QA team on one site from targets.yaml:  Mapper -> Planner -> Workers (in parallel) -> report.
+"""Run the QA team on one site from targets.yaml:  Mapper -> Planner -> Workers (in parallel) -> Judge -> report.
 
 Usage:  python run_team.py              (first site in targets.yaml)
         python run_team.py my-site      (site by name)
         python run_team.py my-site --show   (open visible browser windows)
         python run_team.py my-site --plan-only   (stop after the Planner: see the test cases, no Workers)
+
+The web UI runs the same team: see server.py.
 """
 
-import json
 import sys
-import time
-from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
-from pathlib import Path
 
 from behavioral_qa.config import load_targets
-from behavioral_qa.llm import usage_summary
-from behavioral_qa.mapper import map_site
-from behavioral_qa.planner import plan
-from behavioral_qa.worker import run_worker
+from behavioral_qa.pipeline import run_pipeline
+
+STAGE_NUMBERS = {"mapper": 1, "planner": 2, "workers": 3, "judge": 4}
+
+
+def print_event(e: dict) -> None:
+    """Show the team's progress events in the terminal."""
+    kind = e["type"]
+    if kind == "stage":
+        print(f"\n=== {STAGE_NUMBERS[e['stage']]}. {e['stage'].upper()}: {e['text']} ===")
+    elif kind == "page":
+        print(f"  [mapper] {e['url']}")
+    elif kind == "mapper_error":
+        print(f"  [mapper] {e['text']}")
+    elif kind == "plan":
+        for tc in e["test_cases"]:
+            print(f"  {tc['id']}: {tc['title']}")
+            print(f"       start: {tc['start_url']}")
+            print(f"       goal:  {tc['goal']}")
+    elif kind == "step":
+        print(f"[{e['id']}] step {e['step']}: {e['action']} {e['target']} | {e['thought'][:80]}")
+    elif kind == "judged":
+        print(f"\n{e['id']} [{e['verdict'].upper()}] {e['summary']}")
+        for b in e["bugs"]:
+            print(f"   BUG ({b['severity']}): {b['bug']}")
+            print(f"        rule: {b['rule']}")
+            print(f"        evidence: {b['evidence']}")
+        for b in e["rejected"]:
+            print(f"   REJECTED: {b['bug'][:80]} ({b['reason']})")
+        print(f"   Worker flagged {e['suspicions']}, Judge kept {len(e['bugs'])}")
+    elif kind == "done":
+        u = e["usage"]
+        print(f"\n{e['total_bugs']} bug report(s) from {e['workers']} workers in {e['seconds']}s, "
+              f"{u['llm_calls']} LLM calls, {u['input_tokens'] + u['output_tokens']} tokens")
+        print(f"Full run saved to runs/{e['file']}")
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # Windows terminals choke on some LLM characters
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    headless = "--show" not in sys.argv
     targets = load_targets()
-    limits = targets["limits"]
     site = next(s for s in targets["sites"] if not args or s["name"] == args[0])
-    started = time.time()
-
-    print(f"\n=== 1. MAPPER: exploring {site['url']} ===")
-    site_map = map_site(site["url"], site["allowed_domains"], limits["max_pages"])
-
-    print(f"\n=== 2. PLANNER: writing test cases from {len(site_map)} pages and {len(site['rules'])} rules ===")
-    test_cases = plan(site_map, site["rules"], limits["max_test_cases"])
-    for tc in test_cases:
-        print(f"  {tc['id']}: {tc['title']}")
-        print(f"       start: {tc['start_url']}")
-        print(f"       goal:  {tc['goal']}")
-    if "--plan-only" in sys.argv:
-        return
-
-    print(f"\n=== 3. WORKERS: {len(test_cases)} test cases, {limits['max_workers']} at a time ===")
-    # The count of Workers is decided at runtime by the Planner (dynamic fan-out).
-    with ThreadPoolExecutor(max_workers=limits["max_workers"]) as pool:
-        results = list(pool.map(
-            lambda tc: run_worker(tc, site["rules"], site["allowed_domains"],
-                                  limits["max_steps"], limits["pause_seconds"], headless),
-            test_cases,
-        ))
-    # Collecting every Worker's result back into one list is the fan-in.
-
-    print("\n=== 4. RESULTS ===")
-    for r in results:
-        print(f"\n{r['id']} [{r['verdict'].upper()}] {r['title']} ({r['steps']} steps)")
-        if r["summary"]:
-            print(f"   {r['summary']}")
-        for b in r["bugs"]:
-            print(f"   BUG: {b['bug']}")
-            print(f"        evidence: {b['evidence']}")
-    total_bugs = sum(len(r["bugs"]) for r in results)
-    seconds = round(time.time() - started)
-    usage = usage_summary()
-    print(f"\n{total_bugs} bug report(s) from {len(results)} workers in {seconds}s, "
-          f"{usage['llm_calls']} LLM calls, {usage['input_tokens'] + usage['output_tokens']} tokens")
-
-    out = Path("runs") / f"{datetime.now():%Y%m%d-%H%M%S}-{site['name']}.json"
-    out.parent.mkdir(exist_ok=True)
-    out.write_text(json.dumps({"site": site["name"], "rules": site["rules"], "seconds": seconds,
-                               "usage": usage, "site_map": site_map,
-                               "test_cases": test_cases, "results": results}, indent=2))
-    print(f"Full run saved to {out}")
+    run_pipeline(site, targets["limits"], print_event,
+                 headless="--show" not in sys.argv, plan_only="--plan-only" in sys.argv)
 
 
 if __name__ == "__main__":

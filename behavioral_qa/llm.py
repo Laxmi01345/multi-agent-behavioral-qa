@@ -24,6 +24,11 @@ _client = OpenAI(
 usage_log = []
 
 
+def reset_usage() -> None:
+    """Start counting from zero (one count per run; the web server runs many runs in one process)."""
+    usage_log.clear()
+
+
 def usage_summary() -> dict:
     return {
         "llm_calls": len(usage_log),

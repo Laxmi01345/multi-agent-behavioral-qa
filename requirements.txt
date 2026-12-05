@@ -9,3 +9,7 @@ fastapi
 uvicorn
 python-multipart    # lets FastAPI read HTML form data
 python-dotenv       # reads secrets from .env
+
+# Orchestration as a graph (supervisor, parallel testers) and the MCP server for AI assistants
+langgraph
+mcp

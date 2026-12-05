@@ -13,8 +13,10 @@ from behavioral_qa.browser import describe, follow_route, is_allowed
 RISKY_WORDS = ("logout", "log-out", "signout", "delete", "remove", "reset")
 
 
-def map_site(start_url: str, allowed_domains: list[str], max_pages: int = 10) -> list[dict]:
-    """Visit pages breadth-first (closest pages first) and return one description per page."""
+def map_site(start_url: str, allowed_domains: list[str], max_pages: int = 10, emit=None) -> list[dict]:
+    """Visit pages breadth-first (closest pages first) and return one description per page.
+    emit: optional function that receives progress events (see pipeline.py)."""
+    emit = emit or (lambda e: print(f"  [mapper] {e.get('url') or e.get('text')}"))
     site_map = []
     to_visit = [[start_url]]          # each entry is a route: [start_url, link href, link href, ...]
     seen = set()
@@ -29,7 +31,7 @@ def map_site(start_url: str, allowed_domains: list[str], max_pages: int = 10) ->
             try:
                 follow_route(page, route)
             except Exception as e:
-                print(f"  [mapper] could not reach {' -> '.join(route)}: {str(e)[:100]}")
+                emit({"type": "mapper_error", "text": f"could not reach {' -> '.join(route)}: {str(e)[:100]}"})
                 continue
             if not is_allowed(page.url, allowed_domains) or page.url in seen:
                 continue
@@ -38,7 +40,7 @@ def map_site(start_url: str, allowed_domains: list[str], max_pages: int = 10) ->
             info = describe(page)
             info["route"] = route
             site_map.append(info)
-            print(f"  [mapper] {page.url}")
+            emit({"type": "page", "url": page.url, "title": info["title"]})
 
             for a in page.query_selector_all("a[href]"):
                 href = a.get_attribute("href")

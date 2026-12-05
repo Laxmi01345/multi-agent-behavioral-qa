@@ -2,10 +2,63 @@
 
 AI agents that use a website like real users, compare what happens with a short spec of how the site should
 behave, and file bug reports where every claim cites evidence (logged actions and screenshots).
-Browser access goes through the Playwright MCP server, behind a guard layer that enforces allowed sites,
-allowed tools and step limits in code.
+The team runs as a LangGraph graph (supervisor, parallel Workers), the browser is driven with Playwright
+behind a guard layer that enforces allowed sites and step limits in code, and the whole team is also available
+as an MCP server, so AI assistants (Claude, Cursor) can call "test this website" as a tool.
 
-Status: step 0 (setup). Design: see [PROJECT.md](PROJECT.md).
+Status: Mapper, Planner, parallel Workers, Judge, scorecard and web UI working. Design: see [PROJECT.md](PROJECT.md).
+
+## Run it with the web UI (React + Tailwind)
+```bash
+uvicorn target_app:app --port 8000     # the practice shop with planted bugs (optional)
+uvicorn server:app --port 8001         # the API that runs the agent team
+cd ui && npm install && npm run build  # once; then open http://localhost:8001
+```
+Enter a website and its rules, press **Start testing**, and watch the Mapper, Planner, Workers and Judge work live.
+For UI development with hot reload: `cd ui && npm run dev` and open http://localhost:5173.
+
+Terminal instead of UI: `python run_team.py local-shop`, then `python evaluate.py` for the scorecard.
+
+## How the team works (LangGraph)
+```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	mapper(mapper)
+	planner(planner)
+	tester(tester)
+	supervisor(supervisor)
+	report(report)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> mapper;
+	mapper --> planner;
+	planner -.-> __end__;
+	planner -.-> tester;
+	supervisor -.-> planner;
+	supervisor -.-> report;
+	tester --> supervisor;
+	report --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
+```
+- **mapper** (code): visits the site and records pages, buttons, links and fields.
+- **planner** (LLM + code checks): writes test cases from the site map and the rules.
+- **tester** x N, in parallel (one per test case): a Worker uses the site in its own browser, then a separate
+  **Judge** decides which rules were broken. Every bug must quote the page, and code checks the quote.
+- **supervisor** (code): if most testers got stuck, sends feedback to the planner and re-plans once.
+- **report**: saves the run (steps, evidence, cost) to `runs/`. `evaluate.py` scores it against `truth/`.
+
+## Use it from an AI assistant (MCP)
+`mcp_server.py` exposes the team as MCP tools: `list_example_sites`, `plan_tests(url, rules)`, `test_website(url, rules)`.
+```bash
+claude mcp add behavioral-qa -- <repo>/.venv/Scripts/python <repo>/mcp_server.py
+```
+Then ask, e.g.: "Use behavioral-qa to test http://localhost:8000 with the local-shop rules."
 
 ## Setup
 Needs Python 3.11+ and Node.js 18+.
