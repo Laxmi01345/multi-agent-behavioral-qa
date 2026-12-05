@@ -12,6 +12,10 @@ You get the rules, the test case, the Worker's step log (what it did and what th
 and the Worker's own suspicions. The Worker can be wrong: decide yourself, from the log only.
 
 A rule is broken only if the log shows it. Do the maths yourself (prices x quantities, discounts).
+Judge each rule by exactly what it says, not by what you think a good site should do. Example: "must not
+accept an order without a card number" is broken only when the card number is EMPTY; an order with a fake
+or invalid card number does not break it (a different rule would be needed for that). But "a valid email
+address" IS broken by an order with a malformed email such as "abc", because the rule says valid.
 For each broken rule, reply with the rule NUMBER, what is wrong, the step numbers that prove it,
 and a short quote copied EXACTLY from the page text of one of those steps (a price, a message, a total).
 If the Worker never got far enough to check a rule, that is not a bug.

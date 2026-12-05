@@ -21,3 +21,8 @@ bugs:
     kind: constraint
     title: Checkout accepts an order without an email address
     details: Pay with a card number and an empty email field, and the order is placed.
+
+  - id: B4
+    kind: constraint
+    title: Checkout accepts a malformed email address
+    details: Pay with a card number and an email like "invalid-email" (no @), and the order is placed. The rule asks for a valid email. (Found by the agents on 5 Dec; added to the key after checking target_app.py.)
