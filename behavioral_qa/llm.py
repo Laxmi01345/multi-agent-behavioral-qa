@@ -77,7 +77,7 @@ def _create_with_patience(**request):
             return _client.chat.completions.create(**request)
         except BadRequestError as e:
             # The model wrote invalid JSON and the provider rejected it. A new attempt usually works.
-            if "validate JSON" not in str(e) or bad_json == JSON_TRIES:
+            if not ("validate JSON" in str(e) or "generate JSON" in str(e)) or bad_json == JSON_TRIES:
                 raise
             bad_json += 1
         except RateLimitError as e:

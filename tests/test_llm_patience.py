@@ -39,7 +39,7 @@ def test_budget_stops_extra_calls():
 
 
 def test_retries_when_the_model_writes_invalid_json():
-    bad = BadRequestError("Failed to validate JSON", response=httpx.Response(
+    bad = BadRequestError("Failed to generate JSON", response=httpx.Response(
         400, request=httpx.Request("POST", "https://api.groq.com")), body=None)
     ok = MagicMock()
     with patch.object(llm._client.chat.completions, "create", side_effect=[bad, bad, ok]):

@@ -67,6 +67,23 @@ graph TD;
 the answer key in `truth/` (recall, precision, false alarms, duplicates, cost) and writes `docs/eval-results.md`.
 Groq's free tier (200k tokens/day) covers about 2-3 team runs a day; the script stops cleanly at the limit.
 
+**Results so far** (practice shop with 4 planted bugs, `gpt-oss-120b`, 2 runs each, [full table](docs/eval-results.md)):
+
+| Setup | Recall (planted bugs found) | Precision | False alarms | LLM calls | Time |
+|---|---|---|---|---|---|
+| Multi-agent team | **88%** | 100% | 0 | 98 | ~8.5 min |
+| Single agent (same Judge) | 38% | 100% | 0 | 9 | ~45 s |
+
+The team finds more than twice as many bugs, at about 10x the LLM calls. Every issue the team reported was
+reproduced in a fresh browser. After the Reporter's grouping rule was tightened, the same runs' reports merge into
+exactly the planted bugs (8 reports → 3 issues and 7 → 4), with the "empty email" and "malformed email" bugs kept apart.
+
+**Real website** (saucedemo.com, `problem_user`, a demo shop built for test practice): the team found real bugs
+(a product page showing another product, price sorting that does nothing, a last-name field that is always
+rejected), and the Judge rejected a false claim. **Known limitation:** on this login-protected single-page app the
+Reproducer (with the smaller `gpt-oss-20b` model) sometimes fails to replay a real bug and drops it, so replays on
+real sites need a stronger model or recorded click paths.
+
 ## Use it from an AI assistant (MCP)
 `mcp_server.py` exposes the team as MCP tools: `list_example_sites`, `plan_tests(url, rules)`, `test_website(url, rules)`.
 ```bash
